@@ -69,8 +69,18 @@ export function createDetailModal({ onTogglePin, isPinned }) {
   function renderPinButton() {
     if (!currentArtwork) return;
     const pinned = isPinned(currentArtwork.uid);
+    const canPin = Boolean(currentArtwork.onLevel2);
+    pinBtn.disabled = !canPin && !pinned;
     pinBtn.classList.toggle('is-pinned', pinned);
     pinBtn.setAttribute('aria-pressed', String(pinned));
+
+    if (!canPin && !pinned) {
+      pinBtn.title = 'Only paintings on Level 2 can be added to My Trail';
+      pinBtn.innerHTML = `<span>Level 2 Only (Cannot Pin)</span>`;
+      return;
+    }
+
+    pinBtn.title = pinned ? 'Remove from My Trail' : 'Pin to My Trail';
     pinBtn.innerHTML = `
       <svg viewBox="0 0 20 20" width="16" height="16" fill="${pinned ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
         <path d="M5.5 3.25h9a.75.75 0 0 1 .75.75v12.75l-5.25-3.4-5.25 3.4V4a.75.75 0 0 1 .75-.75Z" stroke-linejoin="round"/>
@@ -130,11 +140,7 @@ export function createDetailModal({ onTogglePin, isPinned }) {
 
     invEl.textContent = artwork.inventoryNumber;
     const mappedRoom = findRoomOnFloorplan(artwork.room);
-    const visitorFloorLabel = mappedRoom
-      ? mappedRoom.floor === 'ground'
-        ? 'Level 0'
-        : 'Level 2'
-      : null;
+    const visitorFloorLabel = artwork.visitorFloor || (mappedRoom ? 'Level 2' : null);
     const roomLabel =
       artwork.onDisplay && visitorFloorLabel
         ? `${artwork.room} · ${visitorFloorLabel}`

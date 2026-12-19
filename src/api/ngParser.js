@@ -1,3 +1,5 @@
+import { isLevel2Room } from '../data/floorplanData.js';
+
 const IIIF_BASE = 'https://data.ng.ac.uk/iiif/3';
 const NG_URI_BASE = 'https://data.ng.ac.uk';
 
@@ -163,10 +165,14 @@ function extractLocation(source) {
 
   const isNotOnDisplay =
     available === false || title.toLowerCase().includes('not on display');
+  const onDisplay = !isNotOnDisplay;
+  const onLevel2 = onDisplay && isLevel2Room(title);
 
   return {
     room: title,
-    onDisplay: !isNotOnDisplay,
+    onDisplay,
+    onLevel2,
+    visitorFloor: onLevel2 ? 'Level 2' : onDisplay ? 'Level 0' : null,
     floor,
     route,
   };
@@ -269,6 +275,8 @@ export function parseArtworkHit(hit) {
     inventoryNumber,
     room: location.room,
     onDisplay: location.onDisplay,
+    onLevel2: location.onLevel2,
+    visitorFloor: location.visitorFloor,
     floor: location.floor,
     route: location.route,
     imagePid,

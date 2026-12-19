@@ -1,7 +1,16 @@
-import { getRoomWalkOrder } from '../data/floorplanData.js';
+import { getRoomWalkOrder, isLevel2Room } from '../data/floorplanData.js';
 
 const STORAGE_KEY = 'ng-explorer-my-trail-v1';
 export const MAX_TRAIL_ITEMS = 5;
+
+function isEligibleForTrail(artwork) {
+  return Boolean(
+    artwork &&
+      artwork.uid &&
+      artwork.onDisplay !== false &&
+      isLevel2Room(artwork.room)
+  );
+}
 
 function loadInitialTrail() {
   try {
@@ -9,7 +18,8 @@ function loadInitialTrail() {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.slice(0, MAX_TRAIL_ITEMS);
+    // Enforce Level 2-only rule on restored trail items
+    return parsed.filter(isEligibleForTrail).slice(0, MAX_TRAIL_ITEMS);
   } catch {
     return [];
   }
@@ -59,6 +69,10 @@ export function createTrailStore() {
         items = items.filter((item) => item.uid !== artwork.uid);
         notify();
         return { status: 'removed', artwork };
+      }
+
+      if (!isEligibleForTrail(artwork)) {
+        return { status: 'not_level_2', artwork };
       }
 
       if (items.length >= MAX_TRAIL_ITEMS) {

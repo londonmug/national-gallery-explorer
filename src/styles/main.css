@@ -514,6 +514,23 @@ button {
   color: #ffffff;
 }
 
+.card-pin-btn.is-ineligible {
+  background: rgba(20, 19, 17, 0.58);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: rgba(245, 241, 232, 0.65);
+  cursor: not-allowed;
+}
+
+.card-pin-btn.is-ineligible:hover {
+  background: rgba(20, 19, 17, 0.58);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.room-pill.is-other-level {
+  background: #ede6d8;
+  color: #6b5b42;
+}
+
 .artwork-placard {
   padding: 1.05rem 1.15rem 1.2rem;
   display: flex;
@@ -693,9 +710,14 @@ button {
   border: 1px solid var(--bg-header);
 }
 
-.btn-primary:hover {
+.btn-primary:hover:not(:disabled) {
   background: var(--accent);
   border-color: var(--accent);
+}
+
+.btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .btn-primary.is-pinned {
@@ -1379,7 +1401,7 @@ button {
 
 .floorplan-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 330px;
+  grid-template-columns: minmax(0, 1fr) 365px;
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -1398,90 +1420,67 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1rem 1.25rem;
+  padding: 0.85rem 1.1rem;
   overflow: auto;
 }
 
 .floorplan-stage {
   position: relative;
   width: 100%;
-  max-width: 980px;
-  aspect-ratio: 1120 / 500;
-  background: #f7f3ea;
+  max-width: 920px;
+  aspect-ratio: 1368 / 925;
+  background: #ffffff;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-strong);
-  box-shadow: 0 8px 28px rgba(22, 21, 19, 0.08);
+  box-shadow: 0 8px 28px rgba(22, 21, 19, 0.1);
   overflow: visible;
 }
 
+.floorplan-base-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: var(--radius-md);
+  user-select: none;
+  pointer-events: none;
+}
+
 .floorplan-svg {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   display: block;
   border-radius: var(--radius-md);
 }
 
-.map-wing-heading {
-  font-family: var(--font-sans);
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.11em;
-}
-
-.map-landmark-label {
-  font-family: var(--font-sans);
-  font-size: 11.5px;
-  font-weight: 500;
-  fill: #6c655a;
-}
-
-.map-micro-label {
-  font-family: var(--font-sans);
-  font-size: 9px;
-  font-weight: 600;
-  fill: #706658;
-}
-
-.map-compass-n {
-  font-family: var(--font-sans);
-  font-size: 8px;
-  font-weight: 700;
-  fill: #534e46;
-}
-
-.map-room {
+.map-hotspot {
   cursor: pointer;
 }
 
-.map-room rect {
-  transition: fill 160ms ease, stroke 160ms ease, stroke-width 160ms ease;
+.map-hotspot rect {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 3;
+  transition: fill 150ms ease, stroke 150ms ease;
 }
 
-.map-room:hover rect {
-  fill: #ffffff;
-  stroke: var(--accent);
-  stroke-width: 2;
+.map-hotspot:hover rect {
+  fill: rgba(255, 245, 214, 0.32);
+  stroke: #f0c05a;
+  stroke-width: 4;
 }
 
-.map-room-label {
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  font-weight: 500;
-  fill: #3d3831;
-  pointer-events: none;
-  user-select: none;
+.map-hotspot.has-pin rect {
+  fill: rgba(255, 244, 214, 0.2);
+  stroke: #f5c969;
+  stroke-width: 4;
 }
 
-.map-room-label.is-corner {
-  font-size: 10px;
-  font-weight: 600;
-  fill: #815f2a;
-}
-
-.map-room-label.is-small {
-  font-family: var(--font-sans);
-  font-size: 10px;
-  font-weight: 600;
+.map-hotspot.is-selected rect {
+  fill: rgba(255, 244, 210, 0.38);
+  stroke: #181614;
+  stroke-width: 5;
 }
 
 /* Framed IIIF Picture Pins overlaid on rooms */
@@ -1635,36 +1634,233 @@ button {
   white-space: nowrap;
 }
 
-/* Floorplan Sidebar */
+/* Floorplan Sidebar & Dual Tabs (My Trail + Room Paintings) */
 .floorplan-sidebar {
   border-left: 1px solid var(--border-subtle);
   background: var(--bg-card);
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
-  padding: 1.1rem;
-  gap: 0.9rem;
+  min-height: 0;
+  overflow: hidden;
 }
 
-.sidebar-head {
+.sidebar-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-page);
+  padding: 0.4rem;
+  gap: 0.35rem;
+}
+
+.sidebar-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 6px;
+  padding: 0.5rem 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  transition: background var(--transition), color var(--transition), border-color var(--transition);
+}
+
+.sidebar-tab.is-active {
+  background: var(--bg-card);
+  color: var(--ink-primary);
+  border-color: var(--border-subtle);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+}
+
+.sidebar-tab-badge {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  padding: 0.08rem 0.4rem;
+  border-radius: 999px;
+  background: var(--bg-surface-muted);
+  color: var(--ink-secondary);
+}
+
+.sidebar-tab.is-active .sidebar-tab-badge {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.sidebar-panel {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1rem;
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.active-primary-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+}
+
+.active-primary-row button {
+  padding: 0.48rem 0.6rem;
+  font-size: 0.78rem;
+}
+
+.room-explorer-header {
   padding-bottom: 0.65rem;
   border-bottom: 1px solid var(--border-subtle);
 }
 
-.sidebar-title {
-  margin: 0;
+.room-explorer-title {
+  margin: 0 0 0.15rem;
   font-family: var(--font-serif);
-  font-size: 1.38rem;
+  font-size: 1.45rem;
   font-weight: 600;
+  line-height: 1.15;
 }
 
-.sidebar-subtitle {
+.room-explorer-subtitle {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+}
+
+.room-explorer-loading,
+.room-explorer-placeholder {
+  text-align: center;
+  padding: 2rem 0.85rem;
+  font-size: 0.85rem;
+  color: var(--ink-secondary);
+  line-height: 1.55;
+}
+
+.room-paintings-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.room-painting-item {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: 0.7rem;
+  padding: 0.6rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-page);
+  transition: border-color var(--transition);
+}
+
+.room-painting-item.is-pinned {
+  border-color: var(--accent);
+  background: #faf4e8;
+}
+
+.room-painting-thumb {
+  width: 62px;
+  height: 62px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #23211e;
+  flex-shrink: 0;
+}
+
+.room-painting-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.room-painting-thumb.is-fallback {
+  color: #ccc4b6;
   font-family: var(--font-mono);
-  font-size: 0.74rem;
+  font-size: 0.62rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.room-painting-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.room-painting-title {
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+  font-family: var(--font-serif);
+  font-size: 1.04rem;
+  font-weight: 600;
+  line-height: 1.18;
+  color: var(--ink-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.room-painting-title:hover {
+  color: var(--accent);
+}
+
+.room-painting-artist {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.room-painting-actions {
+  margin-top: auto;
+  padding-top: 0.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.room-painting-inv {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
   color: var(--ink-muted);
+}
+
+.room-pin-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  color: var(--ink-primary);
+  border-radius: 999px;
+  padding: 0.18rem 0.6rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
+}
+
+.room-pin-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.room-pin-btn.is-pinned {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
 }
 
 .floorplan-active-card {

@@ -55,25 +55,39 @@ export function createArtworkCard(artwork, { isPinned, onSelect, onTogglePin }) 
     mediaBtn.appendChild(createPlaceholderElement(artwork.inventoryNumber));
   }
 
-  // Pin overlay button
+  // Pin overlay button (restricted to Level 2 galleries for the Level 2 trail floorplan)
+  const canPin = Boolean(artwork.onLevel2);
   const pinBtn = document.createElement('button');
   pinBtn.type = 'button';
-  pinBtn.className = `card-pin-btn${isPinned ? ' is-pinned' : ''}`;
+  pinBtn.className = `card-pin-btn${isPinned ? ' is-pinned' : ''}${!canPin ? ' is-ineligible' : ''}`;
+  pinBtn.disabled = !canPin && !isPinned;
   pinBtn.setAttribute('aria-pressed', String(isPinned));
   pinBtn.setAttribute(
     'aria-label',
-    isPinned ? `Remove ${artwork.title} from My Trail` : `Pin ${artwork.title} to My Trail`
+    !canPin
+      ? `${artwork.title} is on ${artwork.visitorFloor || 'another level'} — only Level 2 paintings can be added to My Trail`
+      : isPinned
+      ? `Remove ${artwork.title} from My Trail`
+      : `Pin ${artwork.title} to My Trail`
   );
-  pinBtn.title = isPinned ? 'Remove from My Trail' : 'Pin to My Trail';
-  pinBtn.innerHTML = `
-    <svg viewBox="0 0 20 20" width="15" height="15" fill="${isPinned ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-      <path d="M5.5 3.25h9a.75.75 0 0 1 .75.75v12.75l-5.25-3.4-5.25 3.4V4a.75.75 0 0 1 .75-.75Z" stroke-linejoin="round"/>
-    </svg>
-    <span>${isPinned ? 'Pinned' : 'Pin'}</span>
-  `;
+  pinBtn.title = !canPin
+    ? `Only Level 2 paintings can be pinned to My Trail (${artwork.room})`
+    : isPinned
+    ? 'Remove from My Trail'
+    : 'Pin to My Trail';
+  pinBtn.innerHTML = !canPin
+    ? `<span>Level 2 only</span>`
+    : `
+      <svg viewBox="0 0 20 20" width="15" height="15" fill="${isPinned ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <path d="M5.5 3.25h9a.75.75 0 0 1 .75.75v12.75l-5.25-3.4-5.25 3.4V4a.75.75 0 0 1 .75-.75Z" stroke-linejoin="round"/>
+      </svg>
+      <span>${isPinned ? 'Pinned' : 'Pin'}</span>
+    `;
   pinBtn.addEventListener('click', (event) => {
     event.stopPropagation();
-    onTogglePin(artwork);
+    if (canPin || isPinned) {
+      onTogglePin(artwork);
+    }
   });
 
   const mediaWrap = document.createElement('div');
@@ -93,8 +107,11 @@ export function createArtworkCard(artwork, { isPinned, onSelect, onTogglePin }) 
   invSpan.textContent = artwork.inventoryNumber;
 
   const roomBadge = document.createElement('span');
-  roomBadge.className = `room-pill${artwork.onDisplay ? ' is-on-display' : ''}`;
-  roomBadge.textContent = artwork.room;
+  roomBadge.className = `room-pill${artwork.onDisplay ? ' is-on-display' : ''}${!artwork.onLevel2 && artwork.onDisplay ? ' is-other-level' : ''}`;
+  roomBadge.textContent =
+    artwork.onDisplay && !artwork.onLevel2 && artwork.visitorFloor
+      ? `${artwork.room} · ${artwork.visitorFloor}`
+      : artwork.room;
 
   metaRow.append(invSpan, roomBadge);
 

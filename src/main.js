@@ -151,8 +151,10 @@ function mountApp() {
       showToast(`Pinned “${artwork.title}” to My Trail (${trailStore.getItems().length}/${MAX_TRAIL_ITEMS}).`);
     } else if (result.status === 'removed') {
       showToast(`Removed “${artwork.title}” from My Trail.`);
+    } else if (result.status === 'not_level_2') {
+      showToast('Only paintings on Level 2 can be added to My Trail.');
     } else if (result.status === 'full') {
-      showToast(`My Trail holds up to ${MAX_TRAIL_ITEMS} artworks. Remove one to pin another.`);
+      showToast(`My Trail holds up to ${MAX_TRAIL_ITEMS} Level 2 artworks. Remove one to pin another.`);
     }
   }
 
@@ -167,10 +169,12 @@ function mountApp() {
       trailStore.sortByRoom();
       showToast('Ordered My Trail in West-to-East walking route.');
     },
+    onTogglePin: handleTogglePin,
     onRemovePin: (uid) => {
       trailStore.remove(uid);
       showToast('Removed artwork from My Trail.');
     },
+    isPinned: (uid) => trailStore.has(uid),
   });
 
   const trailDrawer = createTrailDrawer({
@@ -201,9 +205,9 @@ function mountApp() {
     // Update pin states on rendered gallery cards without re-fetching images
     galleryStage.querySelectorAll('.artwork-card[data-uid]').forEach((card) => {
       const uid = card.dataset.uid;
-      const pinned = trailStore.has(uid);
       const btn = card.querySelector('.card-pin-btn');
-      if (!btn) return;
+      if (!btn || btn.classList.contains('is-ineligible')) return;
+      const pinned = trailStore.has(uid);
       btn.classList.toggle('is-pinned', pinned);
       btn.setAttribute('aria-pressed', String(pinned));
       btn.title = pinned ? 'Remove from My Trail' : 'Pin to My Trail';

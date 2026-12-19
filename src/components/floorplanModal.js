@@ -1,10 +1,13 @@
 import {
-  FLOORPLAN_ROOMS,
+  FLOORPLAN_IMAGE_URL,
+  LEVEL2_ROOMS,
   MAP_VIEWBOX,
   WINGS,
   findRoomOnFloorplan,
   getRoomCenter,
 } from '../data/floorplanData.js';
+import { getArtworksByRoom } from '../api/ngApi.js';
+import { MAX_TRAIL_ITEMS } from '../state/trailStore.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -17,10 +20,18 @@ function svgEl(tag, attrs = {}) {
 }
 
 /**
- * Interactive National Gallery Floorplan Modal plotting "My Trail" artworks
- * directly onto their physical rooms with walking-route paths and floor switching.
+ * Interactive National Gallery Level 2 Floorplan Modal:
+ * - Renders the official National Gallery Level 2 floorplan image (/floorplan-level2.jpg)
+ * - Plots pinned Level 2 "My Trail" paintings directly onto their rooms with a walking route
+ * - Clicking any room loads and displays all paintings currently hanging in that room
  */
-export function createFloorplanModal({ onSelectArtwork, onOptimizeRoute, onRemovePin }) {
+export function createFloorplanModal({
+  onSelectArtwork,
+  onOptimizeRoute,
+  onTogglePin,
+  onRemovePin,
+  isPinned,
+}) {
   const backdrop = document.createElement('div');
   backdrop.className = 'floorplan-backdrop';
   backdrop.hidden = true;
@@ -32,27 +43,16 @@ export function createFloorplanModal({ onSelectArtwork, onOptimizeRoute, onRemov
     <div class="floorplan-shell">
       <header class="floorplan-header">
         <div class="floorplan-title-group">
-          <p class="floorplan-eyebrow">Trafalgar Square · Interactive Walking Guide</p>
-          <h2 id="floorplan-modal-title" class="floorplan-title">Gallery Floorplan &amp; My Trail</h2>
+          <p class="floorplan-eyebrow">National Gallery · Level 2 Floorplan</p>
+          <h2 id="floorplan-modal-title" class="floorplan-title">Level 2 Gallery Map &amp; My Trail</h2>
         </div>
 
         <div class="floorplan-controls">
-          <div class="floor-tabs" role="tablist" aria-label="Gallery floors">
-            <button type="button" class="floor-tab is-active" role="tab" data-floor="main" aria-selected="true">
-              <span>Main Floor (Level 2)</span>
-              <span class="floor-tab-count" data-count-floor="main">0</span>
-            </button>
-            <button type="button" class="floor-tab" role="tab" data-floor="ground" aria-selected="false">
-              <span>Ground Floor (Level 0)</span>
-              <span class="floor-tab-count" data-count-floor="ground">0</span>
-            </button>
-          </div>
-
-          <button type="button" class="btn-secondary floorplan-optimize-btn" title="Sort your trail in West-to-East walking order">
+          <button type="button" class="btn-secondary floorplan-optimize-btn" title="Sort your Level 2 trail in West-to-East walking order">
             Optimize Route
           </button>
 
-          <button type="button" class="floorplan-close-btn" aria-label="Close Gallery Floorplan">
+          <button type="button" class="floorplan-close-btn" aria-label="Close Level 2 Floorplan">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
               <path d="M6 6l12 12M18 6L6 18" stroke-linecap="round" />
             </svg>
@@ -64,41 +64,66 @@ export function createFloorplanModal({ onSelectArtwork, onOptimizeRoute, onRemov
         <div class="floorplan-map-column">
           <div class="floorplan-canvas-wrap">
             <div class="floorplan-stage">
+              <img
+                src="${FLOORPLAN_IMAGE_URL}"
+                alt="National Gallery Level 2 Floorplan"
+                class="floorplan-base-img"
+                draggable="false"
+              />
               <svg
                 class="floorplan-svg"
                 viewBox="0 0 ${MAP_VIEWBOX.width} ${MAP_VIEWBOX.height}"
                 preserveAspectRatio="xMidYMid meet"
-                role="img"
-                aria-label="National Gallery room floorplan"
+                role="group"
+                aria-label="Interactive Level 2 room hotspots and walking route"
               ></svg>
-              <div class="floorplan-pins-layer" aria-label="Pinned artworks on map"></div>
+              <div class="floorplan-pins-layer" aria-label="Pinned artworks on Level 2 floorplan"></div>
             </div>
           </div>
 
           <div class="floorplan-legend-bar">
             <div class="wing-legend"></div>
             <div class="room-inspector-pill" aria-live="polite">
-              Click any room or pinned painting to inspect
+              Click any room to see all paintings inside it
             </div>
           </div>
         </div>
 
-        <aside class="floorplan-sidebar" aria-label="Trail stops">
-          <div class="sidebar-head">
-            <h3 class="sidebar-title">Trail Stops</h3>
-            <span class="sidebar-subtitle"></span>
+        <aside class="floorplan-sidebar" aria-label="Trail and room explorer">
+          <div class="sidebar-tabs" role="tablist">
+            <button type="button" class="sidebar-tab is-active" role="tab" data-tab="trail" aria-selected="true">
+              My Trail <span class="sidebar-tab-badge trail-tab-count">0/${MAX_TRAIL_ITEMS}</span>
+            </button>
+            <button type="button" class="sidebar-tab" role="tab" data-tab="room" aria-selected="false">
+              Room Paintings <span class="sidebar-tab-badge room-tab-label">—</span>
+            </button>
           </div>
 
-          <div class="floorplan-active-card" hidden></div>
-          <ol class="floorplan-stops-list"></ol>
+          <div class="sidebar-panel" data-panel="trail">
+            <div class="floorplan-active-card" hidden></div>
+            <ol class="floorplan-stops-list"></ol>
+            <div class="floorplan-empty-state" hidden>
+              <svg viewBox="0 0 40 40" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+                <path d="M20 5.5c-5.8 0-10.5 4.7-10.5 10.5 0 7.6 10.5 18.5 10.5 18.5S30.5 23.6 30.5 16c0-5.8-4.7-10.5-10.5-10.5Z" />
+                <circle cx="20" cy="16" r="3.5" />
+              </svg>
+              <h4>No Level 2 paintings pinned</h4>
+              <p>Pin up to ${MAX_TRAIL_ITEMS} paintings on Level 2 — or click any room on the floorplan to browse and pin works directly.</p>
+            </div>
+          </div>
 
-          <div class="floorplan-empty-state" hidden>
-            <svg viewBox="0 0 40 40" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
-              <path d="M20 5.5c-5.8 0-10.5 4.7-10.5 10.5 0 7.6 10.5 18.5 10.5 18.5S30.5 23.6 30.5 16c0-5.8-4.7-10.5-10.5-10.5Z" />
-              <circle cx="20" cy="16" r="3.5" />
-            </svg>
-            <h4>No paintings pinned yet</h4>
-            <p>Pin up to 5 paintings from the collection to plot their rooms and walking route on the floorplan.</p>
+          <div class="sidebar-panel" data-panel="room" hidden>
+            <div class="room-explorer-header" hidden>
+              <div>
+                <h3 class="room-explorer-title"></h3>
+                <p class="room-explorer-subtitle"></p>
+              </div>
+            </div>
+            <div class="room-explorer-content">
+              <div class="room-explorer-placeholder">
+                <p>Click any room on the Level 2 floorplan to list all paintings currently hanging there.</p>
+              </div>
+            </div>
           </div>
         </aside>
       </div>
@@ -107,267 +132,147 @@ export function createFloorplanModal({ onSelectArtwork, onOptimizeRoute, onRemov
 
   const closeBtn = backdrop.querySelector('.floorplan-close-btn');
   const optimizeBtn = backdrop.querySelector('.floorplan-optimize-btn');
-  const floorTabs = backdrop.querySelectorAll('.floor-tab');
-  const mainCountEl = backdrop.querySelector('[data-count-floor="main"]');
-  const groundCountEl = backdrop.querySelector('[data-count-floor="ground"]');
   const svg = backdrop.querySelector('.floorplan-svg');
   const pinsLayer = backdrop.querySelector('.floorplan-pins-layer');
   const wingLegend = backdrop.querySelector('.wing-legend');
   const roomInspector = backdrop.querySelector('.room-inspector-pill');
-  const sidebarSubtitle = backdrop.querySelector('.sidebar-subtitle');
+
+  const sidebarTabs = backdrop.querySelectorAll('.sidebar-tab');
+  const trailTabCount = backdrop.querySelector('.trail-tab-count');
+  const roomTabLabel = backdrop.querySelector('.room-tab-label');
+  const trailPanel = backdrop.querySelector('[data-panel="trail"]');
+  const roomPanel = backdrop.querySelector('[data-panel="room"]');
+
   const activeCardEl = backdrop.querySelector('.floorplan-active-card');
   const stopsListEl = backdrop.querySelector('.floorplan-stops-list');
   const emptyStateEl = backdrop.querySelector('.floorplan-empty-state');
 
+  const roomHeaderEl = backdrop.querySelector('.room-explorer-header');
+  const roomTitleEl = backdrop.querySelector('.room-explorer-title');
+  const roomSubtitleEl = backdrop.querySelector('.room-explorer-subtitle');
+  const roomContentEl = backdrop.querySelector('.room-explorer-content');
+
   let trailItems = [];
-  let activeFloor = 'main';
+  let activeTab = 'trail';
   let selectedUid = null;
   let selectedRoomId = null;
+  let roomLoading = false;
+  let roomError = null;
+  let roomArtworks = [];
+  let roomAbortController = null;
+  const roomCache = new Map();
   let lastFocused = null;
 
   function resolveStops() {
-    return trailItems.map((artwork, index) => {
-      const room = findRoomOnFloorplan(artwork.room);
-      return {
-        step: index + 1,
-        artwork,
-        room,
-        floor: room ? room.floor : 'main',
-      };
-    });
+    return trailItems
+      .map((artwork, index) => {
+        const room = findRoomOnFloorplan(artwork.room);
+        return {
+          step: index + 1,
+          artwork,
+          room,
+        };
+      })
+      .filter((stop) => Boolean(stop.room));
   }
 
   function renderLegend() {
-    if (activeFloor === 'ground') {
-      wingLegend.innerHTML = `
-        <span class="legend-chip">
-          <span class="legend-swatch" style="background:${WINGS.sainsbury.fill};border-color:${WINGS.sainsbury.stroke}"></span>
-          <span class="legend-name">Sainsbury Wing</span>
-          <span class="legend-era">Lower Exhibition Space</span>
-        </span>
-        <span class="legend-chip">
-          <span class="legend-swatch" style="background:${WINGS.ground.fill};border-color:${WINGS.ground.stroke}"></span>
-          <span class="legend-name">Ground Level (Level 0)</span>
-          <span class="legend-era">Galleries C–G, Annenberg Court &amp; Entrances</span>
-        </span>
-      `;
-      return;
-    }
-
-    const wingKeys = ['sainsbury', 'west', 'central', 'east'];
-    wingLegend.innerHTML = wingKeys
+    const keys = ['sainsbury', 'west', 'north', 'central', 'east'];
+    wingLegend.innerHTML = keys
       .map((key) => {
         const w = WINGS[key];
         return `
           <span class="legend-chip">
-            <span class="legend-swatch" style="background:${w.fill};border-color:${w.stroke}"></span>
+            <span class="legend-swatch" style="background:${w.color};border-color:${w.color}"></span>
             <span class="legend-name">${w.name}</span>
-            <span class="legend-era">${w.era}</span>
           </span>
         `;
       })
       .join('');
   }
 
-  function renderFloorplanSvg(stops) {
+  async function inspectRoom(room) {
+    if (!room) return;
+    selectedRoomId = room.id;
+    activeTab = 'room';
+
+    const wing = WINGS[room.wing];
+    roomInspector.textContent = `${room.id}${wing ? ` · ${wing.name} (${wing.era})` : ''}`;
+
+    if (roomAbortController) {
+      roomAbortController.abort();
+    }
+
+    if (roomCache.has(room.id)) {
+      roomLoading = false;
+      roomError = null;
+      roomArtworks = roomCache.get(room.id);
+      renderAll();
+      return;
+    }
+
+    roomLoading = true;
+    roomError = null;
+    roomArtworks = [];
+    renderAll();
+
+    const controller = new AbortController();
+    roomAbortController = controller;
+
+    try {
+      const result = await getArtworksByRoom(room.id, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      roomCache.set(room.id, result.artworks);
+      roomArtworks = result.artworks;
+      roomError = null;
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      roomError = err?.message || 'Could not load paintings for this room.';
+    } finally {
+      if (!controller.signal.aborted) {
+        roomLoading = false;
+        renderAll();
+      }
+    }
+  }
+
+  function renderOverlaySvg(stops) {
     svg.innerHTML = '';
 
-    // Defs for arrow markers and soft architectural shadows
+    // Arrowhead marker for the walking path
     const defs = svgEl('defs');
     const marker = svgEl('marker', {
-      id: 'route-arrow',
+      id: 'level2-route-arrow',
       viewBox: '0 0 10 10',
       refX: '7',
       refY: '5',
-      markerWidth: '6',
-      markerHeight: '6',
+      markerWidth: '6.5',
+      markerHeight: '6.5',
       orient: 'auto-start-reverse',
     });
-    marker.appendChild(
-      svgEl('path', { d: 'M 0 1.5 L 8.5 5 L 0 8.5 z', fill: '#9a7740' })
-    );
+    marker.appendChild(svgEl('path', { d: 'M 0 1 L 9 5 L 0 9 z', fill: '#181614' }));
     defs.appendChild(marker);
     svg.appendChild(defs);
 
-    // Subtle paper background & architectural framing
-    svg.appendChild(
-      svgEl('rect', {
-        x: 0,
-        y: 0,
-        width: MAP_VIEWBOX.width,
-        height: MAP_VIEWBOX.height,
-        fill: '#f7f3ea',
-      })
-    );
+    const pinnedRoomIds = new Set(stops.map((s) => s.room.id));
 
-    if (activeFloor === 'main') {
-      // Architectural wing silhouettes
-      svg.appendChild(
-        svgEl('rect', {
-          x: 22,
-          y: 58,
-          width: 238,
-          height: 352,
-          rx: 8,
-          fill: '#f2eadc',
-          stroke: '#d6cbb8',
-          'stroke-width': 1.5,
-        })
-      );
-
-      // Iconic Sainsbury Wing Bridge connecting Room 51 -> Room 2
-      svg.appendChild(
-        svgEl('rect', {
-          x: 256,
-          y: 332,
-          width: 32,
-          height: 36,
-          fill: '#eae1d0',
-          stroke: '#c6b89e',
-          'stroke-width': 1.5,
-        })
-      );
-      const bridgeText = svgEl('text', {
-        x: 272,
-        y: 354,
-        'text-anchor': 'middle',
-        class: 'map-micro-label',
-      });
-      bridgeText.textContent = 'Bridge';
-      svg.appendChild(bridgeText);
-
-      // Main Wilkins Building outer footprint
-      svg.appendChild(
-        svgEl('rect', {
-          x: 284,
-          y: 58,
-          width: 816,
-          height: 352,
-          rx: 8,
-          fill: '#f2ece2',
-          stroke: '#d6cbb8',
-          'stroke-width': 1.5,
-        })
-      );
-
-      // Wing header labels along top architectural cornice
-      const headers = [
-        { x: 141, text: 'SAINSBURY WING · 1260–1550', color: WINGS.sainsbury.accent },
-        { x: 418, text: 'WEST WING · 1500–1600', color: WINGS.west.accent },
-        { x: 684, text: 'NORTH & CENTRAL · 1600–1700', color: WINGS.central.accent },
-        { x: 958, text: 'EAST WING · 1700–1900+', color: WINGS.east.accent },
-      ];
-      headers.forEach((h) => {
-        const t = svgEl('text', {
-          x: h.x,
-          y: 44,
-          'text-anchor': 'middle',
-          fill: h.color,
-          class: 'map-wing-heading',
-        });
-        t.textContent = h.text;
-        svg.appendChild(t);
-      });
-
-      // Trafalgar Square frontage bar at bottom (South)
-      svg.appendChild(
-        svgEl('line', {
-          x1: 24,
-          y1: 440,
-          x2: 1098,
-          y2: 440,
-          stroke: '#cfc4b1',
-          'stroke-width': 1.5,
-          'stroke-dasharray': '4 4',
-        })
-      );
-
-      const landmarks = [
-        { x: 140, y: 468, text: '▲ Sainsbury Wing Entrance' },
-        { x: 630, y: 468, text: '▲ Trafalgar Square · Main Portico' },
-        { x: 955, y: 468, text: '▲ Getty Entrance (East)' },
-      ];
-      landmarks.forEach((lm) => {
-        const t = svgEl('text', {
-          x: lm.x,
-          y: lm.y,
-          'text-anchor': 'middle',
-          class: 'map-landmark-label',
-        });
-        t.textContent = lm.text;
-        svg.appendChild(t);
-      });
-    } else {
-      // Ground Floor (Level 0) architectural footprint
-      svg.appendChild(
-        svgEl('rect', {
-          x: 24,
-          y: 66,
-          width: 246,
-          height: 310,
-          rx: 8,
-          fill: '#f2eadc',
-          stroke: '#d6cbb8',
-          'stroke-width': 1.5,
-        })
-      );
-      svg.appendChild(
-        svgEl('rect', {
-          x: 284,
-          y: 66,
-          width: 808,
-          height: 352,
-          rx: 8,
-          fill: '#f2ece2',
-          stroke: '#d6cbb8',
-          'stroke-width': 1.5,
-        })
-      );
-
-      const groundHeaders = [
-        { x: 147, text: 'SAINSBURY WING · LOWER LEVEL', color: WINGS.sainsbury.accent },
-        { x: 688, text: 'GROUND FLOOR · GALLERIES C–G & ENTRANCES', color: WINGS.ground.accent },
-      ];
-      groundHeaders.forEach((h) => {
-        const t = svgEl('text', {
-          x: h.x,
-          y: 48,
-          'text-anchor': 'middle',
-          fill: h.color,
-          class: 'map-wing-heading',
-        });
-        t.textContent = h.text;
-        svg.appendChild(t);
-      });
-
-      const southLabel = svgEl('text', {
-        x: 688,
-        y: 458,
-        'text-anchor': 'middle',
-        class: 'map-landmark-label',
-      });
-      southLabel.textContent = '▲ Trafalgar Square · Street Level Access & Stairs to Level 2';
-      svg.appendChild(southLabel);
-    }
-
-    // Determine which rooms have pinned trail works on this floor
-    const floorStops = stops.filter((s) => s.room && s.floor === activeFloor);
-    const pinnedRoomIds = new Set(floorStops.map((s) => s.room.id));
-
-    // Render rooms for the active floor
-    const rooms = FLOORPLAN_ROOMS.filter((r) => r.floor === activeFloor);
-    rooms.forEach((room) => {
-      const wing = WINGS[room.wing] || WINGS.ground;
+    // Transparent clickable hotspots over every Level 2 room on the official map
+    LEVEL2_ROOMS.forEach((room) => {
+      const wing = WINGS[room.wing];
       const hasPin = pinnedRoomIds.has(room.id);
       const isSelected = selectedRoomId === room.id;
 
       const group = svgEl('g', {
-        class: `map-room${hasPin ? ' has-pin' : ''}${isSelected ? ' is-selected' : ''}`,
+        class: `map-hotspot${hasPin ? ' has-pin' : ''}${isSelected ? ' is-selected' : ''}`,
         'data-room-id': room.id,
         tabindex: '0',
         role: 'button',
-        'aria-label': `${room.id}, ${wing.name}`,
+        'aria-label': `Inspect paintings in ${room.id}${wing ? `, ${wing.name}` : ''}`,
       });
+
+      const titleTag = svgEl('title');
+      titleTag.textContent = `${room.id} — Click to see all paintings in this room`;
+      group.appendChild(titleTag);
 
       const rect = svgEl('rect', {
         x: room.x,
@@ -375,46 +280,23 @@ export function createFloorplanModal({ onSelectArtwork, onOptimizeRoute, onRemov
         width: room.w,
         height: room.h,
         rx: 4,
-        fill: hasPin ? '#fff7e6' : wing.fill,
-        stroke: isSelected ? '#1a1917' : hasPin ? '#9a7740' : wing.stroke,
-        'stroke-width': isSelected ? 2.6 : hasPin ? 2.2 : 1.2,
       });
       group.appendChild(rect);
 
-      // Put room number label near top-left or center (moves slightly up/corner when pinned so picture doesn't cover it)
-      const label = svgEl('text', {
-        x: hasPin ? room.x + 6 : room.x + room.w / 2,
-        y: hasPin ? room.y + 14 : room.y + room.h / 2 + 4,
-        'text-anchor': hasPin ? 'start' : 'middle',
-        class: `map-room-label${hasPin ? ' is-corner' : ''}${room.short.length > 5 ? ' is-small' : ''}`,
-      });
-      label.textContent = room.short;
-      group.appendChild(label);
-
-      const handleRoomActivate = () => {
-        selectedRoomId = room.id;
-        const roomStops = floorStops.filter((s) => s.room.id === room.id);
-        if (roomStops.length > 0) {
-          selectedUid = roomStops[0].artwork.uid;
-        }
-        updateRoomInspector(room, roomStops);
-        renderAll();
-      };
-
-      group.addEventListener('click', handleRoomActivate);
-      group.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          handleRoomActivate();
+      group.addEventListener('click', () => inspectRoom(room));
+      group.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          inspectRoom(room);
         }
       });
 
       svg.appendChild(group);
     });
 
-    // Draw dashed gilt-bronze walking path connecting pinned rooms on the active floor
+    // Dashed walking-route line connecting pinned Level 2 rooms in trail order
     const orderedPoints = [];
-    for (const stop of floorStops) {
+    for (const stop of stops) {
       const center = getRoomCenter(stop.room);
       const prev = orderedPoints[orderedPoints.length - 1];
       if (!prev || prev.roomId !== stop.room.id) {
@@ -428,56 +310,42 @@ export function createFloorplanModal({ onSelectArtwork, onOptimizeRoute, onRemov
       for (let i = 0; i < orderedPoints.length - 1; i += 1) {
         const a = orderedPoints[i];
         const b = orderedPoints[i + 1];
-        // Subtle quadratic arc so overlapping horizontal/vertical segments remain readable
         const mx = (a.cx + b.cx) / 2;
-        const my = (a.cy + b.cy) / 2 - 14;
+        const my = (a.cy + b.cy) / 2 - 22;
         const pathD = `M ${a.cx} ${a.cy} Q ${mx} ${my} ${b.cx} ${b.cy}`;
 
-        // Outer parchment halo for crisp legibility over room lines
         routeGroup.appendChild(
           svgEl('path', {
             d: pathD,
             fill: 'none',
-            stroke: 'rgba(252, 250, 245, 0.9)',
-            'stroke-width': 6,
+            stroke: 'rgba(255, 255, 255, 0.92)',
+            'stroke-width': 9,
             'stroke-linecap': 'round',
           })
         );
 
-        // Dashed bronze walking line
         routeGroup.appendChild(
           svgEl('path', {
             d: pathD,
             fill: 'none',
-            stroke: '#9a7740',
-            'stroke-width': 2.6,
-            'stroke-dasharray': '7 5',
+            stroke: '#181614',
+            'stroke-width': 4,
+            'stroke-dasharray': '11 7',
             'stroke-linecap': 'round',
-            'marker-end': 'url(#route-arrow)',
+            'marker-end': 'url(#level2-route-arrow)',
           })
         );
       }
 
       svg.appendChild(routeGroup);
     }
-
-    // Compass rose in top-right corner
-    const compass = svgEl('g', { transform: 'translate(1078, 32)', class: 'map-compass' });
-    compass.appendChild(svgEl('circle', { r: 12, fill: '#fcfaf5', stroke: '#cfc4b1', 'stroke-width': 1 }));
-    compass.appendChild(svgEl('path', { d: 'M 0 -8 L 3 2 L 0 0 L -3 2 Z', fill: '#9a7740' }));
-    const nLabel = svgEl('text', { y: 9, 'text-anchor': 'middle', class: 'map-compass-n' });
-    nLabel.textContent = 'N';
-    compass.appendChild(nLabel);
-    svg.appendChild(compass);
   }
 
   function renderPicturePins(stops) {
     pinsLayer.innerHTML = '';
 
-    const floorStops = stops.filter((s) => s.room && s.floor === activeFloor);
-    // Group by room so multiple artworks in the same room fan out cleanly
     const byRoom = new Map();
-    for (const stop of floorStops) {
+    for (const stop of stops) {
       const list = byRoom.get(stop.room.id) || [];
       list.push(stop);
       byRoom.set(stop.room.id, list);
@@ -487,17 +355,19 @@ export function createFloorplanModal({ onSelectArtwork, onOptimizeRoute, onRemov
       const count = roomStops.length;
       roomStops.forEach((stop, localIdx) => {
         const { cx, cy } = getRoomCenter(stop.room);
-        // Fan out slightly horizontally if multiple stops share one room
-        const spreadPx = count > 1 ? (localIdx - (count - 1) / 2) * 38 : 0;
-        const leftPct = ((cx + spreadPx) / MAP_VIEWBOX.width) * 100;
-        const topPct = ((cy + 5) / MAP_VIEWBOX.height) * 100;
+        const isTallRoom = stop.room.h > stop.room.w * 1.15;
+        const offset = count > 1 ? localIdx - (count - 1) / 2 : 0;
+        const spreadX = isTallRoom ? 0 : offset * 62;
+        const spreadY = isTallRoom ? offset * 64 : 0;
+        const leftPct = ((cx + spreadX) / MAP_VIEWBOX.width) * 100;
+        const topPct = ((cy + spreadY) / MAP_VIEWBOX.height) * 100;
 
         const isSelected = selectedUid === stop.artwork.uid;
         const pinBtn = document.createElement('button');
         pinBtn.type = 'button';
         pinBtn.className = `map-picture-pin${isSelected ? ' is-selected' : ''}`;
         pinBtn.style.left = `${Math.max(4, Math.min(96, leftPct))}%`;
-        pinBtn.style.top = `${Math.max(8, Math.min(92, topPct))}%`;
+        pinBtn.style.top = `${Math.max(6, Math.min(94, topPct))}%`;
         pinBtn.setAttribute(
           'aria-label',
           `Stop ${stop.step}: ${stop.artwork.title} in ${stop.artwork.room}`
@@ -536,7 +406,9 @@ export function createFloorplanModal({ onSelectArtwork, onOptimizeRoute, onRemov
           event.stopPropagation();
           selectedUid = stop.artwork.uid;
           selectedRoomId = stop.room.id;
-          updateRoomInspector(stop.room, roomStops);
+          activeTab = 'trail';
+          const wing = WINGS[stop.room.wing];
+          roomInspector.textContent = `Stop ${stop.step}: ${stop.artwork.title} · ${stop.room.id}${wing ? ` (${wing.name})` : ''}`;
           renderAll();
         });
 
@@ -545,29 +417,11 @@ export function createFloorplanModal({ onSelectArtwork, onOptimizeRoute, onRemov
     }
   }
 
-  function updateRoomInspector(room, roomStops = []) {
-    if (!room) {
-      roomInspector.textContent = 'Click any room or pinned painting to inspect';
-      return;
-    }
-    const wing = WINGS[room.wing] || WINGS.ground;
-    if (roomStops.length > 0) {
-      const titles = roomStops.map((s) => `#${s.step} ${s.artwork.title}`).join(' · ');
-      roomInspector.textContent = `${room.id} (${wing.name}) — ${titles}`;
-    } else {
-      roomInspector.textContent = `${room.id} · ${wing.name} (${wing.era})`;
-    }
-  }
-
-  function renderSidebar(stops) {
+  function renderTrailTab(stops) {
     const hasStops = stops.length > 0;
     emptyStateEl.hidden = hasStops;
     stopsListEl.hidden = !hasStops;
     optimizeBtn.disabled = stops.length < 2;
-
-    sidebarSubtitle.textContent = hasStops
-      ? `${stops.length} ${stops.length === 1 ? 'stop' : 'stops'} plotted`
-      : '0 of 5 pinned';
 
     if (!hasStops) {
       activeCardEl.hidden = true;
@@ -575,12 +429,9 @@ export function createFloorplanModal({ onSelectArtwork, onOptimizeRoute, onRemov
       return;
     }
 
-    // Ensure a valid selected stop
-    let activeStop = stops.find((s) => s.artwork.uid === selectedUid) || stops[0];
+    const activeStop = stops.find((s) => s.artwork.uid === selectedUid) || stops[0];
     selectedUid = activeStop.artwork.uid;
-
-    // Render highlighted active stop walking card
-    const wing = activeStop.room ? WINGS[activeStop.room.wing] : null;
+    const wing = WINGS[activeStop.room.wing];
     const activeIndex = stops.indexOf(activeStop);
     const hasPrev = activeIndex > 0;
     const hasNext = activeIndex < stops.length - 1;
@@ -600,7 +451,10 @@ export function createFloorplanModal({ onSelectArtwork, onOptimizeRoute, onRemov
         </div>
       </div>
       <div class="active-stop-actions">
-        <button type="button" class="btn-primary active-inspect-btn">View Painting Details</button>
+        <div class="active-primary-row">
+          <button type="button" class="btn-primary active-inspect-btn">View Painting</button>
+          <button type="button" class="btn-secondary active-room-btn">See All in Room</button>
+        </div>
         <div class="active-step-nav">
           <button type="button" class="btn-secondary step-prev-btn" ${hasPrev ? '' : 'disabled'}>← Prev</button>
           <button type="button" class="btn-secondary step-next-btn" ${hasNext ? '' : 'disabled'}>Next →</button>
@@ -621,12 +475,16 @@ export function createFloorplanModal({ onSelectArtwork, onOptimizeRoute, onRemov
     activeCardEl.querySelector('.active-stop-title').textContent = activeStop.artwork.title;
     activeCardEl.querySelector('.active-stop-artist').textContent = `${activeStop.artwork.artist} · ${activeStop.artwork.dateCreated}`;
     activeCardEl.querySelector('.active-stop-wing').textContent = wing
-      ? `${wing.name} (${activeStop.floor === 'ground' ? 'Ground Floor · Level 0' : 'Main Floor · Level 2'})`
-      : activeStop.artwork.room;
+      ? `${wing.name} · Level 2`
+      : 'Level 2';
 
     activeCardEl.querySelector('.active-inspect-btn').addEventListener('click', () => {
       close();
       onSelectArtwork(activeStop.artwork);
+    });
+
+    activeCardEl.querySelector('.active-room-btn').addEventListener('click', () => {
+      inspectRoom(activeStop.room);
     });
 
     activeCardEl.querySelector('.step-prev-btn').addEventListener('click', () => {
@@ -639,7 +497,6 @@ export function createFloorplanModal({ onSelectArtwork, onOptimizeRoute, onRemov
       focusStop(stops[activeIndex + 1]);
     });
 
-    // Render compact numbered stop list
     stopsListEl.innerHTML = '';
     stops.forEach((stop) => {
       const li = document.createElement('li');
@@ -674,8 +531,7 @@ export function createFloorplanModal({ onSelectArtwork, onOptimizeRoute, onRemov
 
       const subSpan = document.createElement('span');
       subSpan.className = 'stop-row-sub';
-      const floorTag = stop.floor === 'ground' ? 'Level 0' : 'Level 2';
-      subSpan.textContent = `${stop.artwork.room} · ${floorTag}`;
+      subSpan.textContent = `${stop.artwork.room} · ${stop.artwork.artist}`;
 
       textCol.append(titleSpan, subSpan);
       rowBtn.append(num, miniThumb, textCol);
@@ -700,34 +556,156 @@ export function createFloorplanModal({ onSelectArtwork, onOptimizeRoute, onRemov
     });
   }
 
+  function renderRoomTab() {
+    const room = selectedRoomId ? findRoomOnFloorplan(selectedRoomId) : null;
+    roomTabLabel.textContent = room ? room.short : '—';
+
+    if (!room) {
+      roomHeaderEl.hidden = true;
+      roomContentEl.innerHTML = `
+        <div class="room-explorer-placeholder">
+          <p>Click any room on the Level 2 floorplan to see all paintings currently on display there.</p>
+        </div>
+      `;
+      return;
+    }
+
+    const wing = WINGS[room.wing];
+    roomHeaderEl.hidden = false;
+    roomTitleEl.textContent = room.id;
+
+    if (roomLoading) {
+      roomSubtitleEl.textContent = wing ? `${wing.name} · Loading paintings…` : 'Loading paintings…';
+      roomContentEl.innerHTML = `
+        <div class="room-explorer-loading">Loading paintings in ${room.id}…</div>
+      `;
+      return;
+    }
+
+    if (roomError) {
+      roomSubtitleEl.textContent = wing ? wing.name : 'Level 2';
+      roomContentEl.innerHTML = `
+        <div class="room-explorer-placeholder">
+          <p>${roomError}</p>
+        </div>
+      `;
+      return;
+    }
+
+    const countLabel = `${roomArtworks.length} ${roomArtworks.length === 1 ? 'painting' : 'paintings'}`;
+    roomSubtitleEl.textContent = wing ? `${wing.name} · ${countLabel}` : countLabel;
+
+    if (roomArtworks.length === 0) {
+      roomContentEl.innerHTML = `
+        <div class="room-explorer-placeholder">
+          <p>No permanent collection paintings are currently listed in ${room.id} (it may be a special exhibition or temporary display space).</p>
+        </div>
+      `;
+      return;
+    }
+
+    const list = document.createElement('ul');
+    list.className = 'room-paintings-list';
+
+    roomArtworks.forEach((artwork) => {
+      const pinned = isPinned(artwork.uid);
+      const li = document.createElement('li');
+      li.className = `room-painting-item${pinned ? ' is-pinned' : ''}`;
+
+      const thumbBtn = document.createElement('button');
+      thumbBtn.type = 'button';
+      thumbBtn.className = 'room-painting-thumb';
+      thumbBtn.setAttribute('aria-label', `Inspect ${artwork.title}`);
+      thumbBtn.addEventListener('click', () => {
+        close();
+        onSelectArtwork(artwork);
+      });
+
+      if (artwork.thumbnailUrl) {
+        const img = document.createElement('img');
+        img.src = artwork.thumbnailUrl;
+        img.alt = artwork.title;
+        img.loading = 'lazy';
+        img.addEventListener('error', () => {
+          img.remove();
+          thumbBtn.classList.add('is-fallback');
+          thumbBtn.textContent = artwork.inventoryNumber;
+        });
+        thumbBtn.appendChild(img);
+      } else {
+        thumbBtn.classList.add('is-fallback');
+        thumbBtn.textContent = artwork.inventoryNumber;
+      }
+
+      const info = document.createElement('div');
+      info.className = 'room-painting-info';
+
+      const titleBtn = document.createElement('button');
+      titleBtn.type = 'button';
+      titleBtn.className = 'room-painting-title';
+      titleBtn.textContent = artwork.title;
+      titleBtn.addEventListener('click', () => {
+        close();
+        onSelectArtwork(artwork);
+      });
+
+      const artistP = document.createElement('p');
+      artistP.className = 'room-painting-artist';
+      artistP.textContent = `${artwork.artist} · ${artwork.dateCreated}`;
+
+      const bottomRow = document.createElement('div');
+      bottomRow.className = 'room-painting-actions';
+
+      const invSpan = document.createElement('span');
+      invSpan.className = 'room-painting-inv';
+      invSpan.textContent = artwork.inventoryNumber;
+
+      const pinBtn = document.createElement('button');
+      pinBtn.type = 'button';
+      pinBtn.className = `room-pin-btn${pinned ? ' is-pinned' : ''}`;
+      pinBtn.setAttribute('aria-pressed', String(pinned));
+      pinBtn.textContent = pinned ? 'Pinned ✓' : '+ Pin to Trail';
+      pinBtn.addEventListener('click', () => {
+        onTogglePin(artwork);
+      });
+
+      bottomRow.append(invSpan, pinBtn);
+      info.append(titleBtn, artistP, bottomRow);
+      li.append(thumbBtn, info);
+      list.appendChild(li);
+    });
+
+    roomContentEl.innerHTML = '';
+    roomContentEl.appendChild(list);
+  }
+
   function focusStop(stop) {
     selectedUid = stop.artwork.uid;
-    selectedRoomId = stop.room ? stop.room.id : null;
-    if (stop.room && stop.floor !== activeFloor) {
-      activeFloor = stop.floor;
-    }
-    updateRoomInspector(stop.room, [stop]);
+    selectedRoomId = stop.room.id;
+    activeTab = 'trail';
+    const wing = WINGS[stop.room.wing];
+    roomInspector.textContent = `Stop ${stop.step}: ${stop.artwork.title} · ${stop.room.id}${wing ? ` (${wing.name})` : ''}`;
     renderAll();
   }
 
   function renderAll() {
     const stops = resolveStops();
-    const mainCount = stops.filter((s) => s.room && s.floor === 'main').length;
-    const groundCount = stops.filter((s) => s.room && s.floor === 'ground').length;
+    trailTabCount.textContent = `${stops.length}/${MAX_TRAIL_ITEMS}`;
 
-    mainCountEl.textContent = String(mainCount);
-    groundCountEl.textContent = String(groundCount);
-
-    floorTabs.forEach((tab) => {
-      const isCurrent = tab.dataset.floor === activeFloor;
-      tab.classList.toggle('is-active', isCurrent);
-      tab.setAttribute('aria-selected', String(isCurrent));
+    sidebarTabs.forEach((tab) => {
+      const current = tab.dataset.tab === activeTab;
+      tab.classList.toggle('is-active', current);
+      tab.setAttribute('aria-selected', String(current));
     });
 
+    trailPanel.hidden = activeTab !== 'trail';
+    roomPanel.hidden = activeTab !== 'room';
+
     renderLegend();
-    renderFloorplanSvg(stops);
+    renderOverlaySvg(stops);
     renderPicturePins(stops);
-    renderSidebar(stops);
+    renderTrailTab(stops);
+    renderRoomTab();
   }
 
   function updateTrail(items) {
@@ -745,20 +723,16 @@ export function createFloorplanModal({ onSelectArtwork, onOptimizeRoute, onRemov
       const target = stops.find((s) => s.artwork.uid === focusUid);
       if (target) {
         selectedUid = target.artwork.uid;
-        selectedRoomId = target.room ? target.room.id : null;
-        if (target.room) activeFloor = target.floor;
+        selectedRoomId = target.room.id;
+        activeTab = 'trail';
       }
     } else if (stops.length > 0) {
-      const firstMapped = stops.find((s) => s.room);
-      if (firstMapped) {
-        selectedUid = firstMapped.artwork.uid;
-        selectedRoomId = firstMapped.room.id;
-        activeFloor = firstMapped.floor;
-      }
+      selectedUid = stops[0].artwork.uid;
+      selectedRoomId = stops[0].room.id;
+      activeTab = 'trail';
     } else {
-      activeFloor = 'main';
       selectedUid = null;
-      selectedRoomId = null;
+      activeTab = 'trail';
     }
 
     renderAll();
@@ -779,11 +753,16 @@ export function createFloorplanModal({ onSelectArtwork, onOptimizeRoute, onRemov
     }
   }
 
-  floorTabs.forEach((tab) => {
+  sidebarTabs.forEach((tab) => {
     tab.addEventListener('click', () => {
-      activeFloor = tab.dataset.floor || 'main';
-      selectedRoomId = null;
-      updateRoomInspector(null);
+      activeTab = tab.dataset.tab || 'trail';
+      if (activeTab === 'room' && selectedRoomId && !roomCache.has(selectedRoomId) && !roomLoading) {
+        const room = findRoomOnFloorplan(selectedRoomId);
+        if (room) {
+          inspectRoom(room);
+          return;
+        }
+      }
       renderAll();
     });
   });

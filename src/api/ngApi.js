@@ -2,11 +2,11 @@ import { parseArtworkHit } from './ngParser.js';
 
 const API_ENDPOINT = '/api/ng';
 
-// Curated inventory numbers for the initial gallery landing view (all currently on display)
+// Curated inventory numbers for the initial gallery landing view (all currently on display on Level 2)
 const CURATED_HIGHLIGHTS = [
   'NG3863', // Vincent van Gogh — Sunflowers (Room 43)
   'NG4452', // Titian — The Vendramin Family (Room 10)
-  'NG186',  // Jan van Eyck — The Arnolfini Portrait (Gallery C)
+  'NG221',  // Rembrandt — Self Portrait at the Age of 63 (Room 22)
   'NG524',  // J.M.W. Turner — The Fighting Temeraire (Room 40)
   'NG1314', // Hans Holbein the Younger — The Ambassadors (Room 4)
   'NG172',  // Caravaggio — The Supper at Emmaus (Room 32)
@@ -308,5 +308,40 @@ export async function searchArtworks({
     totalRelation: titleData?.hits?.total?.relation ?? 'eq',
     isCurated: false,
     matchMode: 'title',
+  };
+}
+
+/**
+ * Fetch all on-display paintings currently hanging in a specific gallery room (e.g. "Room 43").
+ */
+export async function getArtworksByRoom(roomName, { signal } = {}) {
+  const payload = {
+    from: 0,
+    size: 80,
+    _source: SOURCE_FILTER,
+    query: {
+      bool: buildOnDisplayBool({
+        filter: [
+          {
+            term: {
+              'location.current.summary.title.keyword': roomName,
+            },
+          },
+        ],
+      }),
+    },
+  };
+
+  const data = await postQuery(payload, signal);
+  const hits = Array.isArray(data?.hits?.hits) ? data.hits.hits : [];
+  const artworks = hits
+    .map(parseArtworkHit)
+    .filter((art) => art.onDisplay)
+    .sort((a, b) => a.title.localeCompare(b.title));
+
+  return {
+    roomName,
+    artworks,
+    total: data?.hits?.total?.value ?? artworks.length,
   };
 }
