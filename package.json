@@ -1,0 +1,18 @@
+{
+  "name": "national-gallery-explorer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Clean, responsive web app to explore the National Gallery public collection at data.ng.ac.uk",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "deploy": "cf deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.0",
+    "cf": "^1.2.0",
+    "vite": "^7.0.0"
+  }
+}
